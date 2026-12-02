@@ -14,7 +14,7 @@ Add one entry to `opencode.json`. It loads both the server part and the TUI part
 
 ```json
 {
-  "plugins": ["-opencode.goal", "github:donghae0414/opencode-todo-goal#v0.1.0"]
+  "plugins": ["-opencode.goal", "github:donghae0414/opencode-todo-goal#v0.2.0"]
 }
 ```
 
@@ -41,7 +41,7 @@ Two more settings are recommended:
 {
   "plugins": [
     "-opencode.goal",
-    { "package": "github:donghae0414/opencode-todo-goal#v0.1.0", "options": { "backstop": false } }
+    { "package": "github:donghae0414/opencode-todo-goal#v0.2.0", "options": { "backstop": false } }
   ]
 }
 ```

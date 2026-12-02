@@ -14,7 +14,7 @@ todo 도구는 pi-todotools v0.2.1과 같은 방식으로 동작합니다. 목�
 
 ```json
 {
-  "plugins": ["-opencode.goal", "github:donghae0414/opencode-todo-goal#v0.1.0"]
+  "plugins": ["-opencode.goal", "github:donghae0414/opencode-todo-goal#v0.2.0"]
 }
 ```
 
@@ -41,7 +41,7 @@ todo 도구는 pi-todotools v0.2.1과 같은 방식으로 동작합니다. 목�
 {
   "plugins": [
     "-opencode.goal",
-    { "package": "github:donghae0414/opencode-todo-goal#v0.1.0", "options": { "backstop": false } }
+    { "package": "github:donghae0414/opencode-todo-goal#v0.2.0", "options": { "backstop": false } }
   ]
 }
 ```

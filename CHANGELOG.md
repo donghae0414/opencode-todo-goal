@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0]
+
+### Added
+
+- TUI sidebar Goal block above the Todo block: the goal's status (`active`, `paused`, `blocked` or `complete`), its objective (sanitized and clipped to 200 characters) and, for a paused or blocked goal, the reason it stopped. Hidden when the session has no goal.
+- README screenshots of the sidebar and of each goal status, in English and Korean.
+
 ## [0.1.0]
 
 ### Added
