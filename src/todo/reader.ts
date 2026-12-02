@@ -52,15 +52,19 @@ function through<T extends { readonly id: string }>(messages: readonly T[], mess
   return messages.slice(0, index === -1 ? 0 : index + Number(inclusive))
 }
 
-function legacyPhases(messages: Messages) {
-  return getLatestPhasesFromBranchEntries(messages.flatMap((message) =>
-    message.type === "assistant" ? message.content.flatMap((part) =>
-      part.type === "tool" && part.name === "todowrite" && part.state.status === "completed"
-        ? [{ type: "message", message: {
-          role: "toolResult", toolName: part.name, details: { todos: part.state.input.todos },
-        } }] : [],
-    ) : [],
-  ))
+function legacyParts(message: Messages[number]) {
+  return message.type === "assistant" ? message.content.flatMap((part) =>
+    part.type === "tool" && part.name === "todowrite" && part.state.status === "completed"
+      ? [{ type: "message", message: {
+        role: "toolResult", toolName: part.name, details: { todos: part.state.input.todos },
+      } }] : [],
+  ) : []
+}
+
+/** The latest builtin todowrite list in the window and the message that wrote it. */
+function legacySnapshot(messages: Messages) {
+  const source = messages.findLast((message) => legacyParts(message).length > 0)
+  return { messageID: source?.id, phases: getLatestPhasesFromBranchEntries(messages.flatMap(legacyParts)) }
 }
 
 const copied = (message: Messages[number]) =>
@@ -186,7 +190,9 @@ export async function createTodoReader({ storage, session, event }: Context, { b
             if (clock.now() < deadline) return { ready: false as const }
             if (!ready || settled) throw new Error(settling)
           }
-          const { rev, entries } = await history(id)
+          const saved = await history(id)
+          const { rev } = saved
+          let { entries } = saved
           const boundary = revert?.messageID ?? pending?.messageID
           const ids = revert ? new Set(before(await log(id), revert.messageID)) : undefined
           const kept = ids ? entries.filter((entry) => ids.has(entry.messageID))
@@ -197,9 +203,17 @@ export async function createTodoReader({ storage, session, event }: Context, { b
           // A committed revert may already have removed the boundary from the host window.
           const visible = boundary === undefined || (pending && !messages.some(({ id }) => id === boundary))
             ? messages : through(messages, boundary)
-          const state = latest ?? {
-            rev: 0, phases: legacyPhases(visible),
+          const legacy = latest ? undefined : legacySnapshot(visible)
+          // Keep a migrated list once no undo hides it, so a later compaction cannot drop it from the window. Its
+          // message predates the plugin's log, so any later revert cut drops the entry and the window decides again.
+          const adopted = legacy?.messageID !== undefined && legacy.phases.length > 0 && !revert && !pending
+            ? { rev, messageID: legacy.messageID, phases: legacy.phases } : undefined
+          if (adopted) {
+            // Migration is not a write of ours: the list keeps the current revision.
+            entries = [...entries, adopted]
+            await storage.set(HIST + id, { rev, entries })
           }
+          const state = latest ?? adopted ?? { rev: 0, phases: legacy?.phases ?? [] }
           const save = async (phases: TodoPhase[]) => {
             if (messageID === undefined) throw new Error("todo write requires an assistant message")
             const next = rev + 1

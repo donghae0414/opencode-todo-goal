@@ -15,8 +15,9 @@ type Change = {
 type ToolDeps = {
   readonly reader: TodoReader
   readonly changed: (change: Change) => Promise<void>
-  /** Todo 6 supplies the stale-goal reminder for a successful init/append. */
-  readonly afterApply?: (sessionID: SessionID, phases: readonly TodoPhase[]) => Promise<string | undefined>
+  /** A note appended to a successful result (the stale-goal reminder); runs under the session queue before saving. */
+  readonly afterApply?: (sessionID: SessionID, result: { readonly op: TodoOpEntry["op"]; readonly phases: TodoPhase[] }) =>
+    Promise<string | undefined>
 }
 
 export function registerTodoTool(tool: Plugin.Context["tool"], { reader, changed, afterApply }: ToolDeps) {
@@ -33,7 +34,7 @@ export function registerTodoTool(tool: Plugin.Context["tool"], { reader, changed
         const { phases, errors } = applyParams(clonePhases(previous.phases), params)
         if (errors.length) throw new Error(formatSummary(previous.phases, errors))
         const completedTasks = getCompletionTransitions(previous.phases, phases)
-        const reminder = params.op === "init" || params.op === "append" ? await afterApply?.(sessionID, phases) : undefined
+        const reminder = await afterApply?.(sessionID, { op: params.op, phases })
         const rev = readOnly ? previous.rev : await save(phases)
         if (!readOnly) await changed({ sessionID, phases, rev })
         const summary = formatSummary(phases, [], readOnly)
