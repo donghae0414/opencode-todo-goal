@@ -1,3 +1,5 @@
+**English** | [한국어](README.ko.md)
+
 # opencode-todo-goal
 
 A plugin for opencode 2.4.3 that gives the agent a phased `todo` tool and a goal it keeps working on until the goal is really done. A goal can't be marked complete while todo items are still open. When no goal is set, the agent gets at most two quiet reminders about unfinished items before you're told.
