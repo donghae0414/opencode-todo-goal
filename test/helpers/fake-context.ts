@@ -93,6 +93,8 @@ export interface FakeServerHarness {
   callRpc(method: string, input: unknown): Promise<unknown>
   /** Delivers an event to every active `event.subscribe` iterator that accepts it. */
   emit(event: ServerEvent): void
+  /** Waits until each accepting iterator has requested the next event. */
+  deliver(event: ServerEvent): Promise<void>
   /** Fails the next `times` calls of an operation with `error`. */
   failNext(operation: FailableOperation, error?: Error, times?: number): void
   /** Fails every call of an operation until `clearFailures`. */
@@ -162,7 +164,7 @@ export function createFakeServerContext(options: FakeServerOptions = {}): FakeSe
   const rpcHandlers = new Map<string, RpcHandler>()
   const subscribers = new Set<{
     readonly options: EventSubscribeOptions
-    readonly push: (event: ServerEvent) => void
+    readonly push: (event: ServerEvent) => Promise<void>
   }>()
   const failOnce = new Map<FailableOperation, Error[]>()
   const failEvery = new Map<FailableOperation, Error>()
@@ -194,13 +196,16 @@ export function createFakeServerContext(options: FakeServerOptions = {}): FakeSe
   const registration = { dispose: async () => {} }
 
   const subscribe = ((subscribeOptions: EventSubscribeOptions) => {
-    const queue: ServerEvent[] = []
+    const queue: Array<{ event: ServerEvent; handled: () => void }> = []
     let wake: (() => void) | undefined
     const entry = {
       options: subscribeOptions,
       push: (event: ServerEvent) => {
-        queue.push(event)
+        if (subscribeOptions?.types && !subscribeOptions.types.includes(event.type)) return Promise.resolve()
+        const { promise, resolve } = Promise.withResolvers<void>()
+        queue.push({ event, handled: resolve })
         wake?.()
+        return promise
       },
     }
     subscribers.add(entry)
@@ -209,7 +214,10 @@ export function createFakeServerContext(options: FakeServerOptions = {}): FakeSe
         try {
           for (;;) {
             const next = queue.shift()
-            if (next) yield next
+            if (next) {
+              yield next.event
+              next.handled()
+            }
             else await new Promise<void>((resolve) => (wake = resolve))
           }
         } finally {
@@ -334,7 +342,10 @@ export function createFakeServerContext(options: FakeServerOptions = {}): FakeSe
       return handler(input, { signal: new AbortController().signal, error: (...args: unknown[]) => new Error(String(args)) })
     },
     emit(event) {
-      for (const subscriber of subscribers) subscriber.push(event)
+      for (const subscriber of subscribers) void subscriber.push(event)
+    },
+    async deliver(event) {
+      await Promise.all([...subscribers].map((subscriber) => subscriber.push(event)))
     },
     failNext(operation, error = new Error(`injected failure: ${operation}`), times = 1) {
       failOnce.set(operation, [...(failOnce.get(operation) ?? []), ...Array.from({ length: times }, () => error)])
