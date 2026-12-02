@@ -2,7 +2,7 @@ import type { OpenCodeClient, OpenCodeEvent } from "@opencode/client"
 
 export class ScenarioError extends Error {}
 export class TodoUnavailable extends ScenarioError {
-  constructor(detail: string) { super(`todo tool not registered (plugin failed to load: ${detail})`) }
+  constructor(readonly loadError: string) { super("todo tool not registered") }
 }
 
 export class EventReceipt {
