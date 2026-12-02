@@ -15,10 +15,14 @@ const shapes = [
 
 class QaError extends Error {}
 
-export async function writeEvidence(path: string, text: string): Promise<void> {
+export function assertEvidenceSafe(path: string, text: string): void {
   const pattern = shapes.find(([, shape]) => shape.test(text))?.[0] ??
     [...secrets].find(([value]) => text.includes(value))?.[1]
   if (pattern) throw new QaError(`Refused ${basename(path)}: ${pattern}`)
+}
+
+export async function writeEvidence(path: string, text: string): Promise<void> {
+  assertEvidenceSafe(path, text)
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, text)
 }
