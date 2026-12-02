@@ -1,0 +1,82 @@
+{
+  "type": "object",
+  "required": [
+    "op"
+  ],
+  "properties": {
+    "op": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "init"
+        },
+        {
+          "type": "string",
+          "const": "start"
+        },
+        {
+          "type": "string",
+          "const": "done"
+        },
+        {
+          "type": "string",
+          "const": "rm"
+        },
+        {
+          "type": "string",
+          "const": "drop"
+        },
+        {
+          "type": "string",
+          "const": "append"
+        },
+        {
+          "type": "string",
+          "const": "view"
+        }
+      ]
+    },
+    "list": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "phase",
+          "items"
+        ],
+        "properties": {
+          "phase": {
+            "type": "string",
+            "description": "Phase name"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Task content"
+            },
+            "description": "Tasks for this phase",
+            "minItems": 1
+          }
+        }
+      },
+      "description": "Phased task list for init"
+    },
+    "task": {
+      "type": "string",
+      "description": "Task content"
+    },
+    "phase": {
+      "type": "string",
+      "description": "Phase name"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "Task content"
+      },
+      "description": "Tasks to append"
+    }
+  }
+}
