@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, spyOn, test } from "bun:test"
 import type { ToolHooks } from "@opencode/plugin/promise/tool"
 import { currentBoot } from "../../src/goal/store.ts"
 import { continuationPrompt, stallNotice } from "../../src/goal/prompt.ts"
@@ -209,6 +209,34 @@ test("session execution failure pauses, notifies once and stops", async () => {
   expect(h.synthetic).toHaveLength(0)
 })
 
+for (const [event, pausedReason] of [
+  [{ ...terminal, type: "session.execution.interrupted", data: { sessionID, reason: "user" } }, "Stopped by the user"],
+  [{ ...terminal, type: "session.execution.failed", data: { sessionID, error: { type: "unknown", message: "offline" } } }, "The session failed: offline"],
+] as const) test(`${event.type} during a counter write stops subsequent continuation`, async () => {
+  // given
+  const h = await fixture()
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+  const storage = h.context.storage
+  const set = storage.set
+  spyOn(storage, "set").mockImplementation(async (key, value) => {
+    if (key === `goal:${sessionID}`) { entered.resolve(); await release.promise }
+    return set(key, value)
+  })
+  const idle = h.idle()
+  await entered.promise
+  // when
+  const stopped = h.deliver(event)
+  await h.clock.advance(0)
+  release.resolve()
+  await Promise.all([idle, stopped])
+  const admitted = h.synthetic.length
+  await h.idle()
+  // then
+  expect(await h.stored()).toMatchObject({ status: "paused", pausedReason })
+  expect(h.notices()).toEqual([expect.objectContaining({ message: `Goal paused: ${pausedReason}` })])
+  expect(h.synthetic).toHaveLength(admitted)
+})
+
 for (const path of ["startup", "idle", "resume"]) test(`boot mismatch: ${path}`, async () => {
   // given
   const h = await fixture()
@@ -223,7 +251,7 @@ for (const path of ["startup", "idle", "resume"]) test(`boot mismatch: ${path}`,
   expect(h.notices()).toHaveLength(1)
 })
 
-for (const op of ["session.synthetic", "session.context"] as const) test(`QA: ${op} rejection pauses and idle resolves`, async () => {
+for (const op of ["storage.get", "session.synthetic", "session.context"] as const) test(`QA: ${op} rejection pauses and idle resolves`, async () => {
   // given
   const h = await fixture()
   const error = new Error("injected host outage")

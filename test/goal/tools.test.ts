@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
-import { openTodoCompletionError, staleGoalTodoReminder } from "../../src/goal/gate.ts"
 import { continuationPrompt } from "../../src/goal/prompt.ts"
 import { setupPlugin } from "../../src/server.ts"
 import { formatSummary } from "../../src/todo/rendering.ts"
 import type { TodoPhase } from "../../src/todo/state.ts"
+import gate from "../fixtures/senpi-todo-gate.json"
 import { createFakeServerContext } from "../helpers/fake-context.ts"
 import type { FakeServerContext, ServerEvent, SessionInfo, SessionMessages } from "../helpers/fake-context.ts"
 
@@ -115,8 +115,7 @@ test("complete lists five open tasks and the rest, then passes once every task i
   await host.call("todo", { op: "drop", task: "F" })
 
   // then
-  await expect(refused).rejects.toThrow(openTodoCompletionError(["A", "B", "C", "D", "E", "F"]))
-  await expect(refused).rejects.toThrow('"E" and 1 more.')
+  await expect(refused).rejects.toMatchObject({ message: gate.completionError.six })
   expect((await host.parsed(host.call("update_goal", { status: "complete" }))).goal.status).toBe("complete")
 })
 
@@ -154,7 +153,7 @@ test("a delayed cleared handler makes complete retryable; the retry reports the 
   await expect(complete).rejects.toThrow("todo state is still settling after a revert; retry the call")
   expect((await host.stored())?.status).toBe("active")
   await host.deliver(event("session.revert.cleared", { sessionID: "s" }))
-  await expect(host.call("update_goal", { status: "complete" }, "a-G")).rejects.toThrow(openTodoCompletionError(["A"]))
+  await expect(host.call("update_goal", { status: "complete" }, "a-G")).rejects.toMatchObject({ message: gate.completionError.restored })
 })
 
 test.each([
@@ -180,11 +179,11 @@ test.each([
   const result = await appended
   const summary = formatSummary(tasks(result), [], false)
   if (appendFirst) {
-    await expect(completed).rejects.toThrow(openTodoCompletionError(["B"]))
+    await expect(completed).rejects.toMatchObject({ message: gate.completionError.appended })
     expect(result.content).toBe(summary)
   } else {
     await completed
-    expect(result.content).toBe(`${summary}\n\n${staleGoalTodoReminder(await host.stored())}`)
+    expect(result.content).toBe(`${summary}\n\n${gate.reminder.complete}`)
   }
 })
 
@@ -201,7 +200,7 @@ test("a legacy todowrite task hidden by compaction still blocks completion", asy
 
   // then
   await expect(host.call("update_goal", { status: "complete" }, "a-G"))
-    .rejects.toThrow(openTodoCompletionError(["Legacy open"]))
+    .rejects.toMatchObject({ message: gate.completionError.legacy })
 })
 
 test("F-B: undoing the latest legacy snapshot brings back an open task that blocks completion", async () => {
@@ -221,7 +220,7 @@ test("F-B: undoing the latest legacy snapshot brings back an open task that bloc
 
   // then
   await expect(host.call("update_goal", { status: "complete" }, "a-G"))
-    .rejects.toThrow(openTodoCompletionError(["Still open"]))
+    .rejects.toMatchObject({ message: gate.completionError.beforeRevert })
 })
 
 test("todo init adds the stale-goal reminder only without a live goal", async () => {
@@ -242,9 +241,9 @@ test("todo init adds the stale-goal reminder only without a live goal", async ()
   const complete = await init()
 
   // then
-  expect(none.content).toBe(`${none.summary}\n\n${staleGoalTodoReminder(undefined)}`)
+  expect(none.content).toBe(`${none.summary}\n\n${gate.reminder.missing}`)
   expect(active.content).toBe(active.summary)
-  expect(complete.content).toBe(`${complete.summary}\n\n${staleGoalTodoReminder(await host.stored())}`)
+  expect(complete.content).toBe(`${complete.summary}\n\n${gate.reminder.complete}`)
 })
 
 test("/goal sets, replaces, pauses, resumes and clears with the builtin's errors", async () => {

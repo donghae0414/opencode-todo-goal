@@ -45,8 +45,8 @@ export type GoalStore = {
   create(sessionID: string, objective: string): Promise<CreatedGoal>
   /** A user or model status change; throws GoalNotFoundError when there is no goal. */
   update(sessionID: string, change: GoalChange): Promise<Goal>
-  /** A loop-originated status change: applied only while the stored goal still matches `expected`. */
-  updateIf(sessionID: string, expected: Goal, change: GoalChange): Promise<Goal | undefined>
+  /** Match the revision for loop decisions, or just the active status for a session-wide stop. */
+  updateIf(sessionID: string, expected: Goal | "active", change: GoalChange): Promise<Goal | undefined>
   /** A loop-originated field edit (counters, fingerprints): applied only while the stored goal still matches `expected`. */
   replace(sessionID: string, expected: Goal, edit: (current: Goal) => Goal): Promise<Goal | undefined>
   /** Runs `fn` with the stored goal, serialized with every other mutation of the same session. */
@@ -153,7 +153,7 @@ export function createGoalStore(deps: GoalStoreDeps): GoalStore {
       }),
     updateIf: (sessionID, expected, change) =>
       mutate(sessionID, async (current, write) => {
-        if (!matches(current, expected)) return undefined
+        if (!current || (expected === "active" ? current.status !== "active" : !matches(current, expected))) return undefined
         const next = await transition(current, change)
         await write(next)
         return next

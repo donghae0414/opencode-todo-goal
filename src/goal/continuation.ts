@@ -18,6 +18,7 @@ type Deps = { readonly store: GoalStore; readonly reader: TodoReader; readonly n
 const CAP = "continuation cap reached"
 const NO_PROGRESS = "no progress across repeated automatic continuations (no new tool result, todo change, or new message)"
 const RESTART = "The server restarted while the goal was active"
+const IDLE_ERROR = "The goal stopped after an error"
 
 // senpi goal/continuation.ts: FNV-1a over normalized text; small result counters are meaningful.
 function hash(text: string) {
@@ -106,17 +107,19 @@ export async function registerContinuation(ctx: Context, { store, reader, warn, 
     batch.set(key, batch.get(key) !== false && e.status === "completed" && e.result.metadata?.exit === 0)
     receipts.set(e.sessionID, batch)
   }))
-  async function stop(goal: Goal, status: "paused" | "blocked", reason: string) {
-    const stopped = await store.updateIf(goal.sessionID, goal, { status, reason, source: status === "blocked" ? "model" : "user" })
-    if (stopped) await notify(goal.sessionID, { variant: "warning", title: `Goal ${status}`,
+  async function stop(sessionID: string, expected: Goal | "active", { status, reason }: { status: "paused" | "blocked"; reason: string }) {
+    const stopped = await store.updateIf(sessionID, expected, { status, reason, source: status === "blocked" ? "model" : "user" })
+    if (stopped) await notify(sessionID, { variant: "warning", title: `Goal ${status}`,
       message: status === "paused" ? `Goal paused: ${reason}` : `Goal blocked: ${reason}. Send a message or run /goal resume to continue.` })
   }
   await ctx.session.hook("experimental.idle", safeHook(warn, async ({ sessionID, background }) => {
-    let expected = await store.get(sessionID)
+    // null means the first read failed; undefined is a successful read of an empty session.
+    let expected: Goal | null | undefined = null
     try {
+      expected = await store.get(sessionID)
       if (expected?.status !== "active" && (ctx.options?.backstop === false || (expected && expected.status !== "complete"))) return
       if ((await ctx.session.get({ sessionID })).parentID !== undefined) return
-      if (expected?.status === "active" && expected.boot !== currentBoot()) return await stop(expected, "paused", RESTART)
+      if (expected?.status === "active" && expected.boot !== currentBoot()) return await stop(sessionID, expected, { status: "paused", reason: RESTART })
       if (background.some(b => b.sessionID === sessionID && b.kind !== "shell")) return
       const messages = await ctx.session.context({ sessionID })
       const { phases } = await reader.read(sessionID)
@@ -132,7 +135,7 @@ export async function registerContinuation(ctx: Context, { store, reader, warn, 
       const signature = `${goal.id}:${tasks.filter(isIncompleteTodo).length}/${tasks.length}:${hash(lastAssistantText(round))}`
       const next = advance(goal, effects(round, receipts.get(sessionID)), signature)
       const reason = next.noProgressContinuations >= 60 ? NO_PROGRESS : next.consecutiveContinuations >= MAX_ROUNDS ? CAP : undefined
-      if (reason) return await stop(goal, "blocked", reason)
+      if (reason) return await stop(sessionID, goal, { status: "blocked", reason })
       await store.mutate(sessionID, async (current, write) => {
         if (current?.id !== goal.id || current.status !== "active" || current.updatedAt !== goal.updatedAt) return
         const updated = { ...next, updatedAt: Math.max(now(), current.updatedAt + 1) }
@@ -143,7 +146,8 @@ export async function registerContinuation(ctx: Context, { store, reader, warn, 
           metadata: { source: "opencode-todo-goal", goalID: goal.id } })
       })
     } catch (error) {
-      if (expected?.status === "active") await stop(expected, "paused", "The goal stopped after an error")
+      if (expected === null || expected?.status === "active")
+        await stop(sessionID, expected ?? "active", { status: "paused", reason: IDLE_ERROR })
       throw error // safeHook reports the original failure without rejecting the host.
     } finally {
       // Deferred background work still belongs to this round. A terminal event also clears the batch.
@@ -166,15 +170,14 @@ export async function registerContinuation(ctx: Context, { store, reader, warn, 
       return
     }
     if (e.type === "session.execution.interrupted" && e.data.reason !== "user") return
-    const goal = await store.get(sessionID)
-    if (goal?.status === "active") await stop(goal, "paused",
-      e.type === "session.execution.failed" ? `The session failed: ${e.data.error.message}` : "Stopped by the user")
+    await stop(sessionID, "active", { status: "paused",
+      reason: e.type === "session.execution.failed" ? `The session failed: ${e.data.error.message}` : "Stopped by the user" })
   })
   void safeHook(warn, async () => { for await (const e of events) await handle(e) })()
 
   const recover = safeHook(warn, async (value: unknown) => {
     const goal = decodeGoal(value)
-    if (goal?.status === "active" && goal.boot !== currentBoot()) await stop(goal, "paused", RESTART)
+    if (goal?.status === "active" && goal.boot !== currentBoot()) await stop(goal.sessionID, goal, { status: "paused", reason: RESTART })
   })
   await safeHook(warn, async () => {
     for (let after: string | undefined;;) {
