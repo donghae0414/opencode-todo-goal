@@ -9,7 +9,8 @@ export default Plugin.define({
   id: "opencode-todo-goal.tui",
   setup(context) {
     const feed = createTodoFeed(context, warn)
-    // The goal needs no place of its own: opencode's indicator under the prompt reads it through the compatible RPC.
+    // opencode's indicator under the prompt reads the goal's status through the compatible RPC; the sidebar block
+    // adds what that indicator leaves out, the objective and the reason a held goal stopped.
     context.ui.slot({
       append: "sidebar.content",
       render: (props) => <TodoSidebar feed={feed} theme={context.theme} sessionID={props.sessionID} />,

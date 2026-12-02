@@ -3,7 +3,7 @@ import type { Notice } from "../goal/notice.ts"
 import { safeHook } from "../hooks.ts"
 import type { Warn } from "../hooks.ts"
 import { todoRpc } from "../rpc.ts"
-import type { TodoSnapshot } from "../rpc.ts"
+import type { GoalSnapshot, TodoSnapshot } from "../rpc.ts"
 import type { TodoPhase } from "../todo/state.ts"
 
 type Context = Plugin.Context
@@ -22,11 +22,11 @@ type OfSession<Payload> = Payload & { readonly sessionID: string }
 
 /**
  * One sidebar showing one session. `turn` counts its fetches and pushed changes, so a late reply can be told apart.
- * `listed` tells whether it was last shown a list with phases, which is what a failed fetch has to take away.
+ * `listed` tells whether it was last shown a list with phases or a goal, which is what a failed fetch has to take away.
  */
 type Follower = {
   readonly sessionID: string
-  readonly show: (phases: readonly TodoPhase[]) => void
+  readonly show: (phases: readonly TodoPhase[], goal: GoalSnapshot | null) => void
   turn: number
   listed: boolean
 }
@@ -35,7 +35,7 @@ const BUILTIN_GOAL_WARNING = 'opencode built-in goal is still enabled; add "-ope
 const REVERT_EVENTS = ["session.revert.staged", "session.revert.cleared", "session.revert.committed"] as const
 
 /**
- * The TUI's live feed from the plugin's server part: the todo list of every followed session, the server's notices
+ * The TUI's live feed from the plugin's server part: the todo list and goal of every followed session, the server's notices
  * as toasts, and one warning per TUI launch while opencode's builtin goal is still enabled.
  */
 export function createTodoFeed(context: FeedContext, warn: Warn) {
@@ -61,13 +61,13 @@ export function createTodoFeed(context: FeedContext, warn: Warn) {
       safeHook(warn, (output: unknown) => {
         const snapshot = output as TodoSnapshot
         warnOfBuiltinGoal(snapshot.builtinGoalEnabled)
-        if (current()) follower.show(snapshot.phases)
+        if (current()) follower.show(snapshot.phases, snapshot.goal)
       }),
       // A server or project instance without this plugin answers with an error, and its sessions show no list. A
       // list that was on display is taken away too: a fetch is made when the list may have changed, so after a
       // failed one it may be out of date.
       safeHook(warn, () => {
-        if (current() && follower.listed) follower.show([])
+        if (current() && follower.listed) follower.show([], null)
       }),
     )
   }
@@ -80,7 +80,7 @@ export function createTodoFeed(context: FeedContext, warn: Warn) {
         for (const follower of followers) {
           if (follower.sessionID !== change.sessionID) continue
           follower.turn++
-          follower.show(change.phases)
+          follower.show(change.phases, change.goal)
         }
       })),
       rpc.events.on("notice", safeHook(warn, (event) => {
@@ -110,17 +110,17 @@ export function createTodoFeed(context: FeedContext, warn: Warn) {
 
   return {
     /**
-     * Shows a session's list through `show` now and after every change, and an empty list once fetching it again
-     * has failed, until the returned function is called.
+     * Shows a session's list and goal through `show` now and after every change, and an empty list without a goal
+     * once fetching them again has failed, until the returned function is called.
      */
     follow(sessionID: string, show: Follower["show"]) {
       const follower: Follower = {
         sessionID,
         turn: 0,
         listed: false,
-        show: (phases) => {
-          follower.listed = phases.length > 0
-          show(phases)
+        show: (phases, goal) => {
+          follower.listed = phases.length > 0 || goal !== null
+          show(phases, goal)
         },
       }
       followers.add(follower)

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { todoRpc } from "../../src/rpc.ts"
-import type { TodoSnapshot } from "../../src/rpc.ts"
+import type { GoalSnapshot, TodoSnapshot } from "../../src/rpc.ts"
 import type { TodoPhase } from "../../src/todo/state.ts"
 import { createTodoFeed } from "../../src/tui/feed.ts"
 import { createFakeTuiRpc } from "../helpers/fake-tui-rpc.ts"
@@ -42,6 +42,27 @@ test("shows a session's list once it is followed", async () => {
 
   // then
   expect(shown).toEqual([list("A")])
+})
+
+test("shows a session's goal with its list, and drops it with the list when a reload fails", async () => {
+  // given
+  const { host } = fixture()
+  const goal: GoalSnapshot = { id: "g", objective: "Ship the sidebar", status: "active" }
+  host.setRpcCall(async () => ({ output: snapshot([], { goal }) }))
+  const goals: Array<GoalSnapshot | null> = []
+  const feed = createTodoFeed(host.context, () => {})
+  feed.follow("s", (_phases, shown) => { goals.push(shown) })
+  await settled()
+  const paused: GoalSnapshot = { ...goal, status: "paused", reason: "The turn was interrupted." }
+  await host.publishRpc(todoRpc, "changed", { sessionID: "s", ...snapshot([], { goal: paused }) })
+  host.setRpcCall(() => Promise.reject(new Error("connection lost")))
+
+  // when
+  host.emit("session.revert.staged", hostEvent("session.revert.staged", { sessionID: "s" }))
+  await settled()
+
+  // then
+  expect(goals).toEqual([goal, paused, null])
 })
 
 test("asks the project instance that owns the session", async () => {
