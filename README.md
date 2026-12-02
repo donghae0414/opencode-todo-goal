@@ -6,6 +6,8 @@ A plugin for opencode 2.4.3 that gives the agent a phased `todo` tool and a goal
 
 The todo tool behaves like pi-todotools v0.2.1. The goal rules follow senpi. Our `/goal` replaces opencode's built-in goal, and opencode's own goal indicator under the prompt shows our goal.
 
+<img src="docs/images/sidebar.png" alt="opencode sidebar with the Goal block (Goal active and its objective) above the Todo block (active phase and its tasks)" width="404">
+
 ## Install
 
 Add one entry to `opencode.json`. It loads both the server part and the TUI part:
@@ -64,7 +66,7 @@ The list belongs to the session. It survives an opencode restart and compaction,
 
 Every model request whose tool list includes `todo` gets pi's task-management section in the system prompt. Agents without the tool don't get it.
 
-The TUI sidebar shows a Todo block with the active phase and task while there's something to do, and hides it when everything is completed or abandoned.
+The TUI sidebar shows a Todo block with the active phase and task while there's something to do, and hides it when everything is completed or abandoned. Above it, a Goal block shows the session's goal (see [Goals](#goals)).
 
 ## Goals
 
@@ -84,6 +86,12 @@ You use `/goal`:
 | `/goal clear` | Remove the goal |
 
 opencode's goal indicator and dialog under the prompt show our goal, its status and its reason. The dialog's pause, resume and clear buttons run our `goal` command.
+
+The sidebar's Goal block shows the status, the objective and, for a paused or blocked goal, the reason it stopped. It's hidden when the session has no goal.
+
+| Active | Paused | Blocked | Complete |
+| --- | --- | --- | --- |
+| <img src="docs/images/goal-active.png" alt="Goal active" width="200"> | <img src="docs/images/goal-paused.png" alt="Goal paused, with the reason Paused by the user" width="200"> | <img src="docs/images/goal-blocked.png" alt="Goal blocked, with the reason Waiting for the release key" width="200"> | <img src="docs/images/goal-complete.png" alt="Goal complete" width="200"> |
 
 ### Continuation rules
 
