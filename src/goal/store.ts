@@ -40,7 +40,8 @@ export type GoalWrite = (next: Goal | undefined) => Promise<void>
 export type CreatedGoal = { goal: Goal; truncated: boolean }
 
 export type GoalStore = {
-  get(sessionID: string): Promise<Goal | undefined>
+  /** On read failure, identify the unchanged goal for recovery before propagating the error. */
+  get(sessionID: string, onReadError?: (unchanged: Goal) => void): Promise<Goal | undefined>
   /** Throws GoalAlreadyExistsError while an unfinished goal exists; a complete goal is replaced. */
   create(sessionID: string, objective: string): Promise<CreatedGoal>
   /** A user or model status change; throws GoalNotFoundError when there is no goal. */
@@ -58,12 +59,21 @@ const KEY_PREFIX = "goal:"
 
 export function createGoalStore(deps: GoalStoreDeps): GoalStore {
   const tails = new Map<string, Promise<void>>()
+  // A clear followed by a create may reuse updatedAt within the same millisecond.
+  const revisions = new Map<string, symbol>()
   const key = (sessionID: string) => KEY_PREFIX + sessionID
   const read = async (sessionID: string) => decodeGoal(await deps.storage.get(key(sessionID)))
   const writer =
     (sessionID: string): GoalWrite =>
-    (next) =>
-      next ? deps.storage.set(key(sessionID), JSON.parse(JSON.stringify(next))) : deps.storage.remove(key(sessionID))
+    async (next) => {
+      if (next) {
+        await deps.storage.set(key(sessionID), JSON.parse(JSON.stringify(next)))
+        revisions.set(sessionID, Symbol())
+      } else {
+        await deps.storage.remove(key(sessionID))
+        revisions.delete(sessionID)
+      }
+    }
   // Strictly increasing, so the stale-write guard sees every write even within one millisecond.
   const stamp = (previousUpdatedAt: number) => Math.max(deps.now(), previousUpdatedAt + 1)
   const sessionTokens = async (sessionID: string) => {
@@ -116,7 +126,18 @@ export function createGoalStore(deps: GoalStoreDeps): GoalStore {
     current?.id === expected.id && current.updatedAt === expected.updatedAt && current.status === expected.status
 
   return {
-    get: read,
+    async get(sessionID, onReadError) {
+      if (!onReadError) return read(sessionID)
+      const revision = revisions.get(sessionID)
+      try {
+        return await read(sessionID)
+      } catch (error) {
+        await mutate(sessionID, async current => {
+          if (current && revisions.get(sessionID) === revision) onReadError(current)
+        })
+        throw error
+      }
+    },
     mutate,
     create: (sessionID, objective) =>
       mutate(sessionID, async (current, write) => {

@@ -259,9 +259,35 @@ for (const op of ["storage.get", "session.synthetic", "session.context"] as cons
   // when
   await h.idle()
   // then
-  expect(await h.stored()).toMatchObject({ status: "paused", pausedReason: "The goal stopped after an error" })
-  expect(h.notices()).toHaveLength(1)
+  expect(await h.stored()).toMatchObject({ id: h.goal.id, status: "paused", pausedReason: "The goal stopped after an error" })
+  expect(h.notices()).toEqual([expect.objectContaining({ message: "Goal paused: The goal stopped after an error" })])
   expect(h.warnings).toContain(error)
+})
+
+test("a failed idle read does not stop a replacement goal", async () => {
+  // given
+  const h = await fixture()
+  const entered = Promise.withResolvers<string>(), pending = Promise.withResolvers<never>()
+  const delayed = spyOn(h.context.storage, "get").mockImplementationOnce(key => {
+    entered.resolve(key)
+    return pending.promise
+  })
+  const idle = h.idle()
+  expect(await entered.promise).toBe(`goal:${sessionID}`)
+  delayed.mockRestore()
+  await h.control("Ship the replacement")
+  const replacement = await h.stored()
+  expect(replacement).toMatchObject({ status: "active", objective: "Ship the replacement" })
+  expect(replacement?.id).not.toBe(h.goal.id)
+  // when
+  pending.reject(new Error("old goal read failed"))
+  await idle
+  const admitted = h.synthetic.length
+  await h.idle()
+  // then
+  expect((await h.stored())?.status).toBe("active")
+  expect(h.notices()).toHaveLength(0)
+  expect(h.synthetic.slice(admitted).map(s => s.metadata?.goalID)).toEqual([replacement?.id])
 })
 
 for (const gate of ["context", "synthetic"] as const) test(`pause racing idle while ${gate} is in flight`, async () => {

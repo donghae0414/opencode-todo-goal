@@ -113,10 +113,9 @@ export async function registerContinuation(ctx: Context, { store, reader, warn, 
       message: status === "paused" ? `Goal paused: ${reason}` : `Goal blocked: ${reason}. Send a message or run /goal resume to continue.` })
   }
   await ctx.session.hook("experimental.idle", safeHook(warn, async ({ sessionID, background }) => {
-    // null means the first read failed; undefined is a successful read of an empty session.
-    let expected: Goal | null | undefined = null
+    let expected: Goal | undefined
     try {
-      expected = await store.get(sessionID)
+      expected = await store.get(sessionID, unchanged => { expected = unchanged })
       if (expected?.status !== "active" && (ctx.options?.backstop === false || (expected && expected.status !== "complete"))) return
       if ((await ctx.session.get({ sessionID })).parentID !== undefined) return
       if (expected?.status === "active" && expected.boot !== currentBoot()) return await stop(sessionID, expected, { status: "paused", reason: RESTART })
@@ -146,8 +145,7 @@ export async function registerContinuation(ctx: Context, { store, reader, warn, 
           metadata: { source: "opencode-todo-goal", goalID: goal.id } })
       })
     } catch (error) {
-      if (expected === null || expected?.status === "active")
-        await stop(sessionID, expected ?? "active", { status: "paused", reason: IDLE_ERROR })
+      if (expected?.status === "active") await stop(sessionID, expected, { status: "paused", reason: IDLE_ERROR })
       throw error // safeHook reports the original failure without rejecting the host.
     } finally {
       // Deferred background work still belongs to this round. A terminal event also clears the batch.
