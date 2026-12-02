@@ -1,5 +1,5 @@
 // Drives the real opencode TUI with this plugin loaded and asserts, on rendered terminal cells, that the sidebar shows
-// the todo block and that opencode's own goal indicator under the prompt shows the goal.
+// the goal block above the todo block and that opencode's own goal indicator under the prompt shows the goal.
 //   bun run qa:tui                    exits 0; writes cell text and sidebar.png, goal.png, terminal.png to .omo/evidence/tui
 //   QA_TUI_DISABLE=1 bun run qa:tui   removes the plugin's TUI part; exits 1 with "todo block missing" and writes the same
 //                                     files to .omo/evidence/tui/disabled
@@ -18,8 +18,11 @@ const ROWS = 48
 const FULL = { left: 0, top: 0, width: COLS, height: ROWS } as const satisfies CellRect
 const SCREEN_CAP_MS = 60_000
 const RUN_CAP_MS = 300_000
-const TODO_PROMPT = 'Use the todo tool: init two phases - Plan with tasks "Read the brief" and "Sketch the layout", and Build with the task "Wire the sidebar" - then start "Sketch the layout". Do not do the tasks and do not change the todos again; reply with one short sentence.'
-const GOAL_COMMAND = "/goal write hello.txt with hi"
+const TODO_PROMPT = 'Use the todo tool once with these ops in order: init three phases - Plan with tasks "Read the brief" and "Sketch the layout"; Build with tasks "Add the goal rows", "Forward the goal in the feed", "Draw the goal block" and "Write the tests"; Ship with tasks "Capture the sidebar" and "Open the PR" - then done "Read the brief", done "Sketch the layout", done "Add the goal rows", start "Forward the goal in the feed". Do not do the tasks and do not change the todos again; reply with one short sentence.'
+const GOAL_OBJECTIVE = "Show the active goal in the sidebar above the todo list"
+const GOAL_COMMAND = `/goal ${GOAL_OBJECTIVE}`
+/** The first line of the sidebar's goal block while the goal runs. */
+const GOAL_TITLE = "Goal active"
 const GOAL_INDICATOR = "◎ goal"
 const MARKERS = { pending: "[ ]", in_progress: "[•]", completed: "[✓]", abandoned: "[×]" } as const
 
@@ -134,16 +137,22 @@ function todoBlock(phases: Phases): readonly string[] | undefined {
   return active && ["Todo", active.name, ...active.tasks.map(task => `${MARKERS[task.status]} ${task.content}`)]
 }
 
-/** What the session screen shows where the todo block and the goal indicator belong, frozen at one parsed chunk. */
+/**
+ * What the session screen shows where the goal block, the todo block and the goal indicator belong, frozen at one
+ * parsed chunk. The goal block is its title row followed by the objective, which may wrap, above the todo block.
+ */
 function read(screen: Screen, block: readonly string[]) {
   const regions = locate(screen)
   if (!regions) return undefined
   const sidebar = screen.text(regions.sidebar)
   const lines = sidebar.map(row => row.trim())
   const footer = screen.text(regions.footer)
+  const todoAt = lines.findIndex((_, y) => block.every((line, offset) => lines[y + offset] === line))
+  const goalAt = lines.indexOf(GOAL_TITLE)
   return {
     regions, sidebar, footer, chat: screen.text(regions.chat), screen: screen.text(FULL), bytes: screen.bytes,
-    todo: lines.some((_, y) => block.every((line, offset) => lines[y + offset] === line)),
+    todo: todoAt !== -1,
+    goalBlock: goalAt !== -1 && todoAt > goalAt && plain(lines.slice(goalAt + 1, todoAt)).includes(GOAL_OBJECTIVE),
     marked: lines.filter(line => Object.values(MARKERS).some(marker => line.startsWith(`${marker} `))).length,
     goal: footer.some(row => row.includes(GOAL_INDICATOR)),
   }
@@ -184,8 +193,8 @@ async function capture(env: Env) {
   await host.idle(session)
   const list = await host.todo(session, "todo")
   const block = todoBlock(list.phases)
-  check(block && list.phases.length === 2 && list.phases.some(phase => phase.tasks.some(task => task.status === "in_progress")),
-    "the model did not init a two-phase todo list and start a task")
+  check(block && list.phases.length === 3 && list.phases.some(phase => phase.tasks.some(task => task.status === "in_progress")),
+    "the model did not init a three-phase todo list and start a task")
   const typed = feed.events.length
   // A space after the command name closes the command popup, so Enter submits the whole line.
   await type("/goal")
@@ -196,7 +205,7 @@ async function capture(env: Env) {
   // then
   // The prompt box can give way to a dialog later in the goal's turn, so a wait that runs out keeps the last session
   // screen it could locate.
-  const seen = await screen.until(() => read(screen, block), view => view.todo && view.goal)
+  const seen = await screen.until(() => read(screen, block), view => view.todo && view.goalBlock && view.goal)
   check(seen, "the TUI did not show a session screen with a sidebar and a prompt")
   const texts = { screen: seen.screen, sidebar: seen.sidebar, footer: seen.footer, chat: seen.chat }
   for (const [name, rows] of Object.entries(texts)) await writeEvidence(join(evidence, `${name}.txt`), `${rows.join("\n")}\n`)
@@ -230,6 +239,9 @@ async function run(): Promise<number> {
         `todo block missing: the sidebar region has no "${block.join(" / ")}" block and ${seen.marked} marked task rows, ` +
           `while the chat region still shows ${named.map(name => `"${name}"`).join(", ")}`,
       ]),
+      ...(seen.goalBlock ? [] : [
+        `goal block missing: the sidebar region has no "${GOAL_TITLE}" row with "${GOAL_OBJECTIVE}" above the todo block`,
+      ]),
       ...(seen.goal ? [] : [`goal indicator missing: the footer region has no "${GOAL_INDICATOR}"`]),
     ]
     await writeEvidence(join(evidence, "receipt.json"), `${JSON.stringify({
@@ -239,6 +251,7 @@ async function run(): Promise<number> {
     }, null, 2)}\n`)
     show("sidebar", seen.regions.sidebar, seen.sidebar)
     show("footer", seen.regions.footer, seen.footer)
+    if (seen.goalBlock) console.log(`PASS sidebar region shows the goal block above the todo block: ${GOAL_TITLE} / ${GOAL_OBJECTIVE}`)
     if (seen.todo) console.log(`PASS sidebar region shows the todo block: ${block.join(" / ")}`)
     if (seen.goal) console.log(`PASS footer region shows "${GOAL_INDICATOR}"`)
     for (const failure of failures) console.log(`FAIL ${failure}`)
