@@ -20,11 +20,15 @@ export type FeedContext = {
 // client types such JSON Schema payloads loosely; they are read here as the shapes the server part sends.
 type OfSession<Payload> = Payload & { readonly sessionID: string }
 
-/** One sidebar showing one session. `turn` counts its fetches and pushed changes, so a late reply can be told apart. */
+/**
+ * One sidebar showing one session. `turn` counts its fetches and pushed changes, so a late reply can be told apart.
+ * `listed` tells whether it was last shown a list with phases, which is what a failed fetch has to take away.
+ */
 type Follower = {
   readonly sessionID: string
   readonly show: (phases: readonly TodoPhase[]) => void
   turn: number
+  listed: boolean
 }
 
 const BUILTIN_GOAL_WARNING = 'opencode built-in goal is still enabled; add "-opencode.goal" to plugins'
@@ -51,15 +55,20 @@ export function createTodoFeed(context: FeedContext, warn: Warn) {
   const load = (follower: Follower) => {
     // A change pushed while this reply is in flight is newer than the reply, so every fetch and change takes a turn.
     const turn = ++follower.turn
+    const current = () => followers.has(follower) && follower.turn === turn
     const directory = context.data.session.get(follower.sessionID)?.location.directory
     void rpc.get({ sessionID: follower.sessionID }, directory ? { location: { directory } } : undefined).then(
       safeHook(warn, (output: unknown) => {
         const snapshot = output as TodoSnapshot
         warnOfBuiltinGoal(snapshot.builtinGoalEnabled)
-        if (followers.has(follower) && follower.turn === turn) follower.show(snapshot.phases)
+        if (current()) follower.show(snapshot.phases)
       }),
-      // A server or project instance without this plugin answers with an error, and its sessions show no list.
-      () => undefined,
+      // A server or project instance without this plugin answers with an error, and its sessions show no list. A
+      // list that was on display is taken away too: a fetch is made when the list may have changed, so after a
+      // failed one it may be out of date.
+      safeHook(warn, () => {
+        if (current() && follower.listed) follower.show([])
+      }),
     )
   }
 
@@ -100,9 +109,20 @@ export function createTodoFeed(context: FeedContext, warn: Warn) {
   ]
 
   return {
-    /** Shows a session's list through `show` now and after every change, until the returned function is called. */
+    /**
+     * Shows a session's list through `show` now and after every change, and an empty list once fetching it again
+     * has failed, until the returned function is called.
+     */
     follow(sessionID: string, show: Follower["show"]) {
-      const follower: Follower = { sessionID, show, turn: 0 }
+      const follower: Follower = {
+        sessionID,
+        turn: 0,
+        listed: false,
+        show: (phases) => {
+          follower.listed = phases.length > 0
+          show(phases)
+        },
+      }
       followers.add(follower)
       load(follower)
       return () => void followers.delete(follower)

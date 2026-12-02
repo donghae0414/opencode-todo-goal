@@ -143,6 +143,57 @@ test("reloads the list when the server reconnects", async () => {
   expect(shown).toEqual([list("A"), list("B")])
 })
 
+test("hides a shown list when its reload fails", async () => {
+  // given
+  const { host, follow, shown } = fixture()
+  follow()
+  await settled()
+  host.setRpcCall(() => Promise.reject(new Error("connection lost")))
+
+  // when
+  host.emit("session.revert.staged", hostEvent("session.revert.staged", { sessionID: "s" }))
+  await settled()
+
+  // then
+  expect(shown).toEqual([list("A"), []])
+})
+
+test("keeps a pushed change over an older reload that then fails", async () => {
+  // given
+  const { host, follow, push, shown } = fixture()
+  follow()
+  await settled()
+  const reply = Promise.withResolvers<{ output: TodoSnapshot }>()
+  host.setRpcCall(() => reply.promise)
+  host.emit("session.revert.staged", hostEvent("session.revert.staged", { sessionID: "s" }))
+
+  // when
+  await push(list("new"))
+  reply.reject(new Error("connection lost"))
+  await settled()
+
+  // then
+  expect(shown).toEqual([list("A"), list("new")])
+})
+
+test("shows a list again when a reload succeeds after a failed one", async () => {
+  // given
+  const { host, follow, shown } = fixture()
+  follow()
+  await settled()
+  host.setRpcCall(() => Promise.reject(new Error("connection lost")))
+  host.emit("session.revert.staged", hostEvent("session.revert.staged", { sessionID: "s" }))
+  await settled()
+  host.setRpcCall(async () => ({ output: snapshot(list("B")) }))
+
+  // when
+  host.emit("session.revert.cleared", hostEvent("session.revert.cleared", { sessionID: "s" }))
+  await settled()
+
+  // then
+  expect(shown.at(-1)).toEqual(list("B"))
+})
+
 test("follows changes again after a dropped event stream reconnects", async () => {
   // given
   const { host, follow, push, shown } = fixture()
