@@ -6,6 +6,8 @@ opencode 2.4.3용 플러그인으로, 에이전트에게 단계(phase)별 `todo`
 
 todo 도구는 pi-todotools v0.2.1과 같은 방식으로 동작합니다. 목표 규칙은 senpi를 따릅니다. 이 플러그인의 `/goal`은 opencode 내장 goal을 대체하며, 프롬프트 아래에 있는 opencode 자체 goal 표시기에 이 플러그인의 목표가 표시됩니다.
 
+<img src="docs/images/sidebar.png" alt="opencode 사이드바: Todo 블록(활성 단계와 작업) 위에 Goal 블록(Goal active와 목표 내용)" width="404">
+
 ## 설치
 
 `opencode.json`에 항목 하나를 추가합니다. 이 항목 하나로 서버 부분과 TUI 부분이 함께 로드됩니다.
@@ -64,7 +66,7 @@ todo 도구는 pi-todotools v0.2.1과 같은 방식으로 동작합니다. 목�
 
 도구 목록에 `todo`가 들어 있는 모든 모델 요청은 시스템 프롬프트에 pi의 작업 관리 섹션을 받습니다. 이 도구가 없는 에이전트는 받지 않습니다.
 
-TUI 사이드바는 할 일이 남아 있는 동안 활성 단계와 작업을 담은 Todo 블록을 보여 주고, 모든 작업이 완료되거나 포기되면 숨깁니다.
+TUI 사이드바는 할 일이 남아 있는 동안 활성 단계와 작업을 담은 Todo 블록을 보여 주고, 모든 작업이 완료되거나 포기되면 숨깁니다. 그 위에는 세션 목표를 보여 주는 Goal 블록이 있습니다([목표](#목표) 참고).
 
 ## 목표
 
@@ -84,6 +86,12 @@ TUI 사이드바는 할 일이 남아 있는 동안 활성 단계와 작업을 �
 | `/goal clear` | 목표를 제거 |
 
 프롬프트 아래의 opencode goal 표시기와 대화 상자에는 이 플러그인의 목표와 상태, 이유가 표시됩니다. 대화 상자의 일시정지, 재개, 지우기 버튼은 이 플러그인의 `goal` 명령을 실행합니다.
+
+사이드바의 Goal 블록은 상태와 목표 내용을 보여 주고, 일시정지되었거나 막힌 목표는 멈춘 이유도 함께 보여 줍니다. 세션에 목표가 없으면 숨겨집니다.
+
+| Active | Paused | Blocked | Complete |
+| --- | --- | --- | --- |
+| <img src="docs/images/goal-active.png" alt="Goal active" width="200"> | <img src="docs/images/goal-paused.png" alt="Goal paused, 이유 Paused by the user" width="200"> | <img src="docs/images/goal-blocked.png" alt="Goal blocked, 이유 Waiting for the release key" width="200"> | <img src="docs/images/goal-complete.png" alt="Goal complete" width="200"> |
 
 ### 이어하기 규칙
 
