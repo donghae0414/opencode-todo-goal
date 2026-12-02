@@ -1,0 +1,52 @@
+{
+  "name": "opencode-todo-goal",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/server.ts",
+    "./server": "./src/server.ts",
+    "./tui": "./src/tui.tsx"
+  },
+  "files": [
+    "src",
+    "LICENSE",
+    "NOTICE.md",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "qa:e2e": "bun run qa/e2e.ts",
+    "qa:tui": "bun run qa/tui-visual.ts"
+  },
+  "dependencies": {
+    "strip-ansi": "^7.2.0"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": "^2.4.3",
+    "solid-js": ">=1.9.0",
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0"
+  },
+  "peerDependenciesMeta": {
+    "solid-js": {
+      "optional": true
+    },
+    "@opentui/core": {
+      "optional": true
+    },
+    "@opentui/solid": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.4.3",
+    "@xterm/xterm": "^5",
+    "@types/bun": "latest",
+    "typescript": "^5",
+    "solid-js": "^1.9.0",
+    "@opentui/core": "*",
+    "@opentui/solid": "*"
+  }
+}
