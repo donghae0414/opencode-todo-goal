@@ -81,6 +81,8 @@ export interface FakeServerHarness {
   /** Storage content, for assertions. */
   readonly store: Map<string, StorageValue>
   setSession(sessionID: string, session: SessionInfo): void
+  /** Stores a partial session record carrying only `id` and `tokens`, for code that reads token usage. */
+  setSessionTokens(sessionID: string, tokens: SessionInfo["tokens"]): void
   setMessages(sessionID: string, messages: SessionMessages): void
   readonly synthetic: SessionSyntheticInput[]
   readonly prompts: SessionPromptInput[]
@@ -323,6 +325,8 @@ export function createFakeServerContext(options: FakeServerOptions = {}): FakeSe
       for (const callback of hooks.get(name) ?? []) await callback(input as never)
     },
     setSession: (sessionID, session) => void sessions.set(sessionID, session),
+    setSessionTokens: (sessionID, tokens) =>
+      void sessions.set(sessionID, { ...sessions.get(sessionID), id: sessionID, tokens } as SessionInfo),
     setMessages: (sessionID, list) => void messages.set(sessionID, list),
     async callRpc(method, input) {
       const handler = rpcHandlers.get(method)
