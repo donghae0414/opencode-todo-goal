@@ -18,7 +18,15 @@ Add one entry to `opencode.json`. It loads both the server part and the TUI part
 
 Two more settings are recommended:
 
-- Add `"-opencode.sidebar.todo"` to `plugins` in `tui.json`. opencode's built-in todo sidebar only shows the last built-in `todowrite` list and ignores `todo`, so in sessions that used `todowrite` before it would show stale tasks.
+- Add `"-opencode.sidebar.todo"` to `plugins` in `~/.config/opencode/cli.json` (the same config directory as `opencode.json`). For example:
+
+  ```json
+  {
+    "plugins": ["-opencode.sidebar.todo"]
+  }
+  ```
+
+  opencode's built-in todo sidebar only shows the last built-in `todowrite` list and ignores `todo`, so in sessions that used `todowrite` before it would show stale tasks.
 - Keep opencode's `todo` experimental flag off (`OPENCODE_FLAGS=todo` or `experimental.todo`). With it on, the built-in `todowrite` shows up beside `todo`.
 
 **Updating.** opencode stays on the commit it installed for a given spec. To upgrade, change the ref after `#` to the new tag or commit.
