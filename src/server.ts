@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin"
 import { createBuiltinGoalDetector } from "./goal/builtin.ts"
 import { registerGoalCommand } from "./goal/command.ts"
+import { registerContinuation } from "./goal/continuation.ts"
 import { registerCompatGoalRpc } from "./goal/compat-rpc.ts"
 import { staleGoalTodoReminder, todoResultAddsOpenTasks } from "./goal/gate.ts"
 import { createNotifier, goalSnapshot, publishGoalWrites } from "./goal/notice.ts"
@@ -29,7 +30,7 @@ type SetupOptions = Options & {
 type TodoContext = Parameters<typeof createTodoReader>[0] & Pick<Plugin.Context, "tool"> & {
   readonly rpc: Pick<Plugin.Context["rpc"], "register">
 }
-type PluginContext = TodoContext & Pick<Plugin.Context, "plugin"> & {
+type PluginContext = TodoContext & Pick<Plugin.Context, "plugin"> & Partial<Pick<Plugin.Context, "options">> & {
   readonly session: Pick<Plugin.Context["session"], "get" | "context" | "hook" | "synthetic">
   readonly command: Pick<Plugin.Context["command"], "transform">
 }
@@ -75,16 +76,10 @@ export async function setupPlugin(ctx: PluginContext, options: Options = { boot:
   })
   await registerGoalTools(ctx.tool, { store, reader: todo.reader, session: ctx.session })
   await registerGoalCommand(ctx.command, { store, session: ctx.session })
-  const deleted = ctx.event.subscribe({ types: ["session.deleted"] })
-  const remove = safeHook(options.warn, async (sessionID: SessionID) => {
-    await store.delete(sessionID)
-  })
-  // The Promise adapter owns and closes subscriptions when the plugin unloads.
-  void safeHook(options.warn, async () => {
-    for await (const e of deleted) await remove(e.data.sessionID)
-  })()
+  const notify = createNotifier(todo.rpc, options.warn)
+  await registerContinuation(ctx, { reader: todo.reader, store, notify, warn: options.warn, now: options.clock.now })
   builtin.arm()
-  return { ...todo, store, notify: createNotifier(todo.rpc, options.warn) }
+  return { ...todo, store, notify }
 }
 
 export default Plugin.define({

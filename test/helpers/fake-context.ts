@@ -1,4 +1,5 @@
 import type { Plugin, Rpc } from "@opencode/plugin"
+import type { ToolHooks } from "@opencode/plugin/promise/tool"
 import type { Plugin as TuiPlugin } from "@opencode/plugin/tui"
 import { createStore, produce } from "solid-js/store"
 
@@ -78,6 +79,7 @@ export interface FakeServerHarness {
   hooks(name: SessionHookName): number
   /** Runs every callback registered for the hook; the input object is shared so tests can read mutations. */
   fire<Name extends SessionHookName>(name: Name, input: SessionHookInput<Name>): Promise<void>
+  fireTool<Name extends keyof ToolHooks>(name: Name, input: ToolHooks[Name]): Promise<void>
   /** Storage content, for assertions. */
   readonly store: Map<string, StorageValue>
   setSession(sessionID: string, session: SessionInfo): void
@@ -159,6 +161,7 @@ export function createFakeServerContext(options: FakeServerOptions = {}): FakeSe
   const tools = new Map<string, ToolInfo>()
   const commands: CommandDefinition[] = []
   const hooks = new Map<string, Array<(input: never) => Promise<void> | void>>()
+  const toolHooks = new Map<keyof ToolHooks, Array<(input: never) => Promise<void> | void>>()
   const rpcDefinitions: Rpc.PortableDefinition[] = []
   const rpcEmits: RecordedRpcEmit[] = []
   const rpcHandlers = new Map<string, RpcHandler>()
@@ -235,7 +238,12 @@ export function createFakeServerContext(options: FakeServerOptions = {}): FakeSe
       },
       reload: async () => {},
       list: async () => [...tools.values()],
-      hook: async () => registration,
+      hook: async (name, callback) => {
+        const list = toolHooks.get(name) ?? []
+        list.push(callback)
+        toolHooks.set(name, list)
+        return registration
+      },
     },
     command: {
       transform: async (callback) => {
@@ -314,7 +322,7 @@ export function createFakeServerContext(options: FakeServerOptions = {}): FakeSe
         }
       },
     } as FakeServerContext["rpc"],
-    plugin: { list: async () => options.plugins ?? ({} as Awaited<ReturnType<ServerContext["plugin"]["list"]>>) },
+    plugin: { list: async () => options.plugins ?? { location: { directory: "/test" }, data: [] } },
   }
 
   return {
@@ -331,6 +339,9 @@ export function createFakeServerContext(options: FakeServerOptions = {}): FakeSe
     hooks: (name) => hooks.get(name)?.length ?? 0,
     async fire(name, input) {
       for (const callback of hooks.get(name) ?? []) await callback(input as never)
+    },
+    async fireTool(name, input) {
+      for (const callback of toolHooks.get(name) ?? []) await callback(input as never)
     },
     setSession: (sessionID, session) => void sessions.set(sessionID, session),
     setSessionTokens: (sessionID, tokens) =>
