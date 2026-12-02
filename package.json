@@ -12,7 +12,8 @@
     "src",
     "LICENSE",
     "NOTICE.md",
-    "README.md"
+    "README.md",
+    "README.ko.md"
   ],
   "scripts": {
     "test": "bun test",
