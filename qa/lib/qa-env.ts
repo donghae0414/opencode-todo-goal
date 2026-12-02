@@ -260,6 +260,7 @@ export async function createQaEnv({ pluginSpec, plugins = ["-opencode.goal", plu
   return {
     get url() { return url },
     get serverPid() { return server?.pid },
+    pluginTarget: typeof pluginSpec === "string" ? pluginSpec : pluginSpec.package,
     password, env, root, work, serverLog, request, track, stop,
     async createSession({ directory = work }: { readonly directory?: string } = {}) {
       if (directory !== work) {

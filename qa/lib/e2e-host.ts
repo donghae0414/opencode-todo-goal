@@ -102,17 +102,31 @@ export class QaHost {
   }
 
   async plugin(directory = this.env.work) {
-    // The inventory is empty while the asynchronous first activation is in flight.
     const feed = await this.events()
-    const list = () => this.client.plugin.list({ location: { directory } }, this.options)
-    const initial = await list()
-    if (initial.data.length === 0)
-      await feed.wait("plugin.updated", { match: event => event.location?.directory === directory })
-    const plugins = initial.data.length === 0 ? await list() : initial
-    this.observations[`inventory:${directory}`] = plugins.data.filter(item => item.state.status !== "active")
-    const plugin = plugins.data.find(item => item.id === "opencode-todo-goal" && item.state.status === "active")
-    this.pluginSources[directory] = plugin?.source ?? null
-    if (!plugin) throw new TodoUnavailable()
+    let cursor = feed.events.length
+    this.pluginSources[directory] = null
+    for (;;) {
+      const { data } = await this.client.plugin.list({ location: { directory } }, this.options)
+      this.observations[`inventory:${directory}`] = data.filter(item => item.state.status === "failed")
+      const plugin = data.find(item => item.id === "opencode-todo-goal" && item.state.status === "active")
+      if (plugin) {
+        this.pluginSources[directory] = plugin.source
+        return
+      }
+      // A load failure can lack an ID because the package's entrypoint was never loaded.
+      const failure = data.find(item => item.state.status === "failed" && (
+        item.id === "opencode-todo-goal" ||
+        (item.source.type === "package" && item.source.target === this.env.pluginTarget) ||
+        (item.source.type === "local" && item.source.path === this.env.pluginTarget)
+      ))
+      if (failure?.state.status === "failed") throw new TodoUnavailable(failure.state.error)
+      // Built-ins can publish their own update before any remote package has been resolved.
+      const update = await feed.wait("plugin.updated", {
+        after: cursor,
+        match: event => event.location?.directory === directory,
+      })
+      cursor = feed.events.indexOf(update) + 1
+    }
   }
 
   async createSession(directory = this.env.work) {
