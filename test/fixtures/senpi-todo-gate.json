@@ -1,0 +1,13 @@
+{
+  "completionError": {
+    "six": "cannot mark the goal complete: 6 open todo task(s) remain: \"A\", \"B\", \"C\", \"D\", \"E\" and 1 more. Do the remaining work, or drop the tasks that are genuinely no longer needed - closing an unfinished task to clear this gate reports a completion that did not happen. Then run the completion audit again and retry update_goal.",
+    "restored": "cannot mark the goal complete: 1 open todo task(s) remain: \"A\". Do the remaining work, or drop the tasks that are genuinely no longer needed - closing an unfinished task to clear this gate reports a completion that did not happen. Then run the completion audit again and retry update_goal.",
+    "appended": "cannot mark the goal complete: 1 open todo task(s) remain: \"B\". Do the remaining work, or drop the tasks that are genuinely no longer needed - closing an unfinished task to clear this gate reports a completion that did not happen. Then run the completion audit again and retry update_goal.",
+    "legacy": "cannot mark the goal complete: 1 open todo task(s) remain: \"Legacy open\". Do the remaining work, or drop the tasks that are genuinely no longer needed - closing an unfinished task to clear this gate reports a completion that did not happen. Then run the completion audit again and retry update_goal.",
+    "beforeRevert": "cannot mark the goal complete: 1 open todo task(s) remain: \"Still open\". Do the remaining work, or drop the tasks that are genuinely no longer needed - closing an unfinished task to clear this gate reports a completion that did not happen. Then run the completion audit again and retry update_goal."
+  },
+  "reminder": {
+    "missing": "<system-reminder>\nNew todo tasks were added, but this thread has no goal registered.\nRegister one with create_goal only when the work must outlive this turn - it waits on external state or needs more than one verify-and-fix round.\nOtherwise continue without a goal.\n</system-reminder>",
+    "complete": "<system-reminder>\nNew todo tasks were added, but the registered goal is already complete (stale), so the new work is untracked.\nRegister one with create_goal only when the work must outlive this turn - it waits on external state or needs more than one verify-and-fix round; a new goal replaces the completed one.\nOtherwise continue without a goal.\n</system-reminder>"
+  }
+}
